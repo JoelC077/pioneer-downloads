@@ -1,0 +1,25 @@
+# Turns a branch like release-1.1.0, which holds the finished apps, into a release, and removes the branch again.
+name: Release
+on: { push: { branches: ["release-*"] } }
+permissions: { contents: write }
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: "${{ github.token }}", BRANCH: "${{ github.ref_name }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Are the files whole?
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          d = json.load(open("latest.json")); assert "release-" + d["version"] == os.environ["BRANCH"], d["version"]
+          for f in d["files"].values():
+              b = open(f["name"], "rb").read(); assert (len(b), hashlib.sha256(b).hexdigest()) == (f["size"], f["sha256"]), f["name"]
+          assert len(d["files"]) == 2
+          open("notes.md", "w").write(d["notes"] + "\n\n**Mac** (Apple chip): Pioneer.dmg. **Windows** 10 or 11: Pioneer-Setup.exe.\n")
+          PY
+      - run: |
+          v="${BRANCH#release-}"
+          gh release create "v$v" Pioneer.dmg Pioneer-Setup.exe latest.json --target main --title "Pioneer $v" --notes-file notes.md
+          git push origin --delete "$BRANCH"
